@@ -42,6 +42,8 @@ type PlatformConfig = {
   subscription_biannual_price_naira: number;
   subscription_annual_price_naira: number;
   unverified_sales_block_after_days: number;
+  crypto_deposits_enabled: boolean;
+  crypto_treasury_configured: boolean;
   ad_settings: AdSettings;
 };
 
@@ -69,6 +71,8 @@ export default function ConfigurationPage() {
     subscription_biannual_price_naira: 0,
     subscription_annual_price_naira: 0,
     unverified_sales_block_after_days: 7,
+    crypto_deposits_enabled: false,
+    crypto_treasury_configured: false,
     ad_settings: DEFAULT_AD_SETTINGS,
   });
   const [loading, setLoading] = useState(true);
@@ -112,6 +116,8 @@ export default function ConfigurationPage() {
         1,
         Number(data.unverified_sales_block_after_days ?? 7) || 7
       ),
+      crypto_deposits_enabled: data.crypto_deposits_enabled === true,
+      crypto_treasury_configured: data.crypto_treasury_configured === true,
       ad_settings: {
         default_cpm_rate: Number(ad.default_cpm_rate ?? DEFAULT_AD_SETTINGS.default_cpm_rate),
         default_cpc_rate: Number(ad.default_cpc_rate ?? DEFAULT_AD_SETTINGS.default_cpc_rate),
@@ -172,7 +178,12 @@ export default function ConfigurationPage() {
         }
         toast.success("Configuration updated successfully");
       } else {
-        toast.error("Failed to update configuration");
+        const body = await res.json().catch(() => null);
+        const message =
+          (typeof body?.error === "string" && body.error) ||
+          (Array.isArray(body?.error) && body.error[0]) ||
+          "Failed to update configuration";
+        toast.error(message);
       }
     } catch {
       toast.error("An error occurred");
@@ -580,6 +591,32 @@ export default function ConfigurationPage() {
                   />
                 </label>
               </div>
+            </div>
+
+            <div className={`${panelClass} p-5 space-y-4`}>
+              <div>
+                <h3 className="font-display text-[15px] font-semibold tracking-tight text-slate-900">Crypto funding</h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  Guests can send Stellar USDC to credit NGN wallets. Rates and network fees stay on Finance → Crypto Rates.
+                </p>
+              </div>
+              <label className="flex items-center gap-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={config.crypto_deposits_enabled}
+                  disabled={!canEdit || (!config.crypto_deposits_enabled && !config.crypto_treasury_configured)}
+                  onChange={(e) => canEdit && setConfig({ ...config, crypto_deposits_enabled: e.target.checked })}
+                  className="rounded border-slate-300"
+                />
+                <span>
+                  <span className="font-semibold">Enable crypto funding</span>
+                  <span className="block text-xs text-slate-500">
+                    {config.crypto_treasury_configured
+                      ? "When off, deposit screens stay hidden and Horizon watching does not credit wallets."
+                      : "Add a Stellar treasury public key in API credentials before enabling."}
+                  </span>
+                </span>
+              </label>
             </div>
 
             {/* Sponsored ads platform settings */}

@@ -4,7 +4,11 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth-context";
 import type { AdminPermissions } from "@/lib/store/slices/authSlice";
-import { useGetCryptoFundingRatesQuery, useUpdateCryptoFundingRateMutation } from "@/lib/store/services/api";
+import {
+  useGetCryptoFundingRatesQuery,
+  useUpdateCryptoFundingRateMutation,
+  useUpdateCryptoFundingStatusMutation,
+} from "@/lib/store/services/api";
 
 const panelClass =
   "rounded-2xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.05),0_8px_24px_-12px_rgba(15,23,42,0.12)]";
@@ -60,6 +64,7 @@ export default function CryptoRatesPage() {
 
   const { data, isLoading, isError } = useGetCryptoFundingRatesQuery(undefined, { skip: !canView });
   const [updateRate, { isLoading: saving }] = useUpdateCryptoFundingRateMutation();
+  const [updateStatus, { isLoading: toggling }] = useUpdateCryptoFundingStatusMutation();
   const [drafts, setDrafts] = useState<Record<number, Draft>>({});
   const [savingId, setSavingId] = useState<number | null>(null);
 
@@ -73,6 +78,19 @@ export default function CryptoRatesPage() {
       return next;
     });
   }, [data]);
+
+  const toggleFunding = async (enabled: boolean) => {
+    try {
+      await updateStatus({ deposits_enabled: enabled }).unwrap();
+      toast.success(enabled ? "Crypto funding enabled" : "Crypto funding disabled");
+    } catch (error: unknown) {
+      const message =
+        error && typeof error === "object" && "data" in error
+          ? String((error as { data?: { error?: string } }).data?.error || "")
+          : "";
+      toast.error(message || "Could not update crypto funding");
+    }
+  };
 
   if (!canView) {
     return (
@@ -117,9 +135,37 @@ export default function CryptoRatesPage() {
         </h1>
         <p className="text-sm text-slate-500 mt-2 max-w-2xl">
           Wallet credit uses the executable Naira price of each coin, minus the provider fee, network cost, and safety buffer.
-          Leave the executable rate blank to use the CoinGecko price. A deposit keeps the rate locked for it.
+          Leave the executable rate blank to use Binance P2P Naira (CoinGecko if P2P is down). A deposit keeps the rate locked for it.
+          Turn funding on here — it is not controlled from Rails credentials.
         </p>
       </div>
+
+      {data && !isLoading && !isError ? (
+        <section className={`${panelClass} p-5 md:p-6 flex flex-wrap items-center justify-between gap-4`}>
+          <div>
+            <p className={labelClass}>Crypto funding</p>
+            <p className="mt-1 text-sm text-slate-600">
+              {data.deposits_enabled ? "Guests can send Stellar USDC to credit NGN wallets." : "Deposit screens stay hidden until you enable this."}
+              {data.network ? ` Network: ${data.network}.` : ""}
+              {!data.treasury_configured ? " Add a treasury public key in API credentials first." : ""}
+            </p>
+          </div>
+          {canEdit ? (
+            <button
+              type="button"
+              disabled={toggling || (!data.deposits_enabled && !data.treasury_configured)}
+              onClick={() => void toggleFunding(!data.deposits_enabled)}
+              className={`rounded-xl px-4 py-2.5 text-sm font-semibold disabled:opacity-60 ${
+                data.deposits_enabled ? "bg-slate-900 text-white" : "bg-indigo-600 text-white"
+              }`}
+            >
+              {toggling ? "Saving…" : data.deposits_enabled ? "Disable crypto funding" : "Enable crypto funding"}
+            </button>
+          ) : (
+            <p className="text-sm font-semibold text-slate-700">{data.deposits_enabled ? "On" : "Off"}</p>
+          )}
+        </section>
+      ) : null}
 
       {isLoading ? (
         <div className={`${panelClass} p-8 text-sm text-slate-500`}>Loading rates…</div>
@@ -141,7 +187,12 @@ export default function CryptoRatesPage() {
                   <div>
                     <h2 className="font-display text-lg font-semibold text-slate-900">{rate.label}</h2>
                     <p className="text-sm text-slate-500 mt-1">
-                      CoinGecko reference {money(rate.reference_rate)}
+                      {rate.rate_source === "binance_p2p"
+                        ? "Binance P2P reference"
+                        : rate.rate_source === "coingecko"
+                          ? "CoinGecko reference"
+                          : "Market reference"}{" "}
+                      {money(rate.reference_rate)}
                       {rate.rate_source === "admin_override" ? " · using your executable rate" : ""}
                     </p>
                   </div>
@@ -157,7 +208,7 @@ export default function CryptoRatesPage() {
                     <input
                       className={inputClass}
                       inputMode="decimal"
-                      placeholder="Use CoinGecko"
+                      placeholder="Use live market rate"
                       disabled={!canEdit}
                       value={draft.executable_rate_override}
                       onChange={(event) => setField("executable_rate_override", event.target.value)}
@@ -174,7 +225,7 @@ export default function CryptoRatesPage() {
                     />
                   </label>
                   <label className="block">
-                    <span className={labelClass}>Network cost</span>
+                    <span className={labelClass}>Network / gas cost (₦ per 1 {rate.asset})</span>
                     <input
                       className={inputClass}
                       inputMode="decimal"

@@ -2256,6 +2256,9 @@ export const apiService = createApi({
     }),
     getCryptoFundingRates: builder.query<
       {
+        deposits_enabled: boolean;
+        treasury_configured: boolean;
+        network: string;
         rates: {
           id: number;
           blockchain: string;
@@ -2275,6 +2278,17 @@ export const apiService = createApi({
     >({
       query: () => "/api/v1/admin/crypto_funding_rates",
       providesTags: ["CryptoFundingRate"],
+    }),
+    updateCryptoFundingStatus: builder.mutation<
+      { deposits_enabled: boolean; treasury_configured: boolean; network: string },
+      { deposits_enabled: boolean }
+    >({
+      query: ({ deposits_enabled }) => ({
+        url: "/api/v1/admin/crypto_funding_rates/status",
+        method: "PATCH",
+        body: { deposits_enabled },
+      }),
+      invalidatesTags: ["CryptoFundingRate"],
     }),
     updateCryptoFundingRate: builder.mutation<
       { rate: { id: number; credit_rate: number | null; rate_source: string | null } },
@@ -2457,6 +2471,7 @@ export const {
   useGetPaystackFeesQuery,
   useGetCryptoFundingRatesQuery,
   useUpdateCryptoFundingRateMutation,
+  useUpdateCryptoFundingStatusMutation,
   useGetAdminTransactionsQuery,
   useGetAdminTransactionQuery,
 } = apiService;
