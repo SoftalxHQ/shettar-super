@@ -2225,6 +2225,58 @@ export const apiService = createApi({
     getAdminReservation: builder.query<{ reservation: AdminReservationDetail }, number | string>({
       query: (id) => `/api/v1/admin/reservations/${id}`,
     }),
+    getUtilityPurchases: builder.query<
+      {
+        snapshots: Record<
+          "today" | "this_week" | "this_month" | "this_year" | "all_time",
+          { purchase_count: number; volume: number; commission: number }
+        >;
+        stats: {
+          purchase_count: number;
+          volume: number;
+          commission: number;
+          by_product: Record<string, { purchase_count: number; volume: number; commission: number }>;
+        };
+        trend: { period: string; purchase_count: number; volume: number; commission: number }[];
+        purchases: {
+          id: number;
+          reference_code: string;
+          amount: number;
+          status: string;
+          product_type: string | null;
+          provider: string | null;
+          phone_number: string | null;
+          vtpass_request_id: string | null;
+          vtpass_transaction_id: string | null;
+          vtpass_total_amount: number | null;
+          vtpass_commission: number | null;
+          shettar_commission: number;
+          created_at: string;
+          account: { id: number; email: string; name: string } | null;
+        }[];
+        meta: AccountsMeta;
+      },
+      {
+        page?: number;
+        search?: string;
+        product_type?: string;
+        status?: string;
+        period?: string;
+        from?: string;
+        to?: string;
+      }
+    >({
+      query: ({ page = 1, search, product_type, status, period, from, to } = {}) => {
+        const params = new URLSearchParams({ page: String(page) });
+        if (search) params.set("search", search);
+        if (product_type) params.set("product_type", product_type);
+        if (status) params.set("status", status);
+        if (period) params.set("period", period);
+        if (from) params.set("from", from);
+        if (to) params.set("to", to);
+        return `/api/v1/admin/utility_purchases?${params.toString()}`;
+      },
+    }),
     getPaystackFees: builder.query<
       {
         stats: { deposit_fees: number; payout_transfer_fees: number; shettar_transfer_fees: number };
@@ -2468,6 +2520,7 @@ export const {
   useOctopusSearchProfileQuery,
   useOctopusSearchAnalyzeMutation,
   useGetAdminReservationQuery,
+  useGetUtilityPurchasesQuery,
   useGetPaystackFeesQuery,
   useGetCryptoFundingRatesQuery,
   useUpdateCryptoFundingRateMutation,
